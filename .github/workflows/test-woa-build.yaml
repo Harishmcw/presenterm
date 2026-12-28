@@ -1,0 +1,63 @@
+name: Test Windows ARM64 build
+
+on:
+  push:
+    branches:
+      - test-woa-build
+
+permissions:
+  contents: read
+
+env:
+  RELEASE_VERSION: nightly
+
+jobs:
+  build:
+    name: Build and package
+    runs-on: ${{ matrix.config.OS }}
+    strategy:
+      fail-fast: false
+      matrix:
+        config:
+          - { OS: windows-latest, TARGET: "aarch64-pc-windows-msvc" }
+
+    steps:
+      - name: Checkout the repository
+        uses: actions/checkout@v4
+
+      - name: Build binary
+        uses: houseabsolute/actions-rust-cross@a448c4b13769d56b63b035024fef8577e1d81915
+        with:
+          command: build
+          toolchain: 1.90.0
+          target: ${{ matrix.config.TARGET }}
+          args: "--locked --release"
+
+      - name: Prepare release assets
+        shell: bash
+        run: |
+          mkdir release/
+          cp {LICENSE,README.md} release/
+          cp target/${{ matrix.config.TARGET }}/release/presenterm release/
+          mv release/ presenterm-${{ env.RELEASE_VERSION }}/
+      - name: Create release artifacts
+        shell: bash
+        run: |
+          if [ "${{ matrix.config.OS }}" = "windows-latest" ]; then
+            7z a -tzip "presenterm-${{ env.RELEASE_VERSION }}-${{ matrix.config.TARGET }}.zip" \
+              presenterm-${{ env.RELEASE_VERSION }}
+            sha512sum "presenterm-${{ env.RELEASE_VERSION }}-${{ matrix.config.TARGET }}.zip" \
+              > presenterm-${{ env.RELEASE_VERSION }}-${{ matrix.config.TARGET }}.zip.sha512
+          else
+            tar -czvf presenterm-${{ env.RELEASE_VERSION }}-${{ matrix.config.TARGET }}.tar.gz \
+              presenterm-${{ env.RELEASE_VERSION }}/
+            shasum -a 512 presenterm-${{ env.RELEASE_VERSION }}-${{ matrix.config.TARGET }}.tar.gz \
+              > presenterm-${{ env.RELEASE_VERSION }}-${{ matrix.config.TARGET }}.tar.gz.sha512
+          fi
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: presenterm-aarch64-pc-windows-msvc
+          path: presenterm-${{ env.RELEASE_VERSION }}-${{ matrix.config.TARGET }}.*
+          if-no-files-found: error
+          retention-days: 5
